@@ -135,6 +135,8 @@ def _r2(settings: Settings) -> fs.S3FileSystem:
 
 
 def open_store(settings: Settings) -> BronzeStore:
+    if settings.gold_only:
+        raise PermissionError("LAKE_GOLD_ONLY is set: this machine reads gold only (open_gold_store)")
     if settings.mode is LakeMode.r2:
         return _FileSystemStore(_r2(settings), settings.r2_bucket or "", settings.bronze_prefix)
 
@@ -146,6 +148,10 @@ def open_gold_store(settings: Settings) -> BronzeStore:
     """Where gold is written and read: ``LAKE_GOLD_BUCKET`` when set (R2 mode), else the lake store."""
     if settings.mode is LakeMode.r2 and settings.gold_bucket:
         return _FileSystemStore(_r2(settings), settings.gold_bucket, settings.bronze_prefix)
+    if settings.gold_only and settings.mode is LakeMode.local:
+        return _FileSystemStore(
+            fs.LocalFileSystem(), Path(settings.local_root).resolve().as_posix(), settings.bronze_prefix
+        )
     return open_store(settings)
 
 

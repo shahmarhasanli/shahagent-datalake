@@ -11,3 +11,5 @@ warehouse
 gold
 tests
 *.db
+runs
+notebooks

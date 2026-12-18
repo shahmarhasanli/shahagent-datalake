@@ -156,6 +156,7 @@ def test_run_json_names_the_exact_gold_version_and_base_model(gold_version, stor
         "name": "Qwen/Qwen3-4B", "revision_requested": "main", "revision_resolved": "abc123", "fallback_used": False,
     }  # fmt: skip
     assert record["config"]["lora"]["r"] == 16
+    assert record["trainer_commit"]
     assert record["loss_curve"] == [{"step": 5, "loss": 1.5}, {"step": 10, "eval_loss": 1.2}]
     assert "shahagent-datalake" in record["libraries"]
 

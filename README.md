@@ -142,6 +142,7 @@ Settings come only from environment variables:
 | `LAKE_R2_ACCESS_KEY_ID` / `LAKE_R2_SECRET_ACCESS_KEY` | | R2 mode: the pipeline's **read/write** token (not the backend's write-only one) |
 | `LAKE_CATALOG_URI` / `LAKE_CATALOG_WAREHOUSE` / `LAKE_CATALOG_TOKEN` | | R2 mode: the Iceberg REST catalog (R2 Data Catalog) for silver |
 | `LAKE_GOLD_BUCKET` | | R2 mode: a separate bucket for gold, so training machines get a gold-only read token. Empty: the lake bucket |
+| `LAKE_GOLD_ONLY` | `false` | A training machine: R2 mode needs only the account, a read-only gold token and `LAKE_GOLD_BUCKET`, and the lake bucket can't be opened |
 | `LAKE_GOLD_PREFIX` | `gold` | Where gold datasets are written (same bucket, or under the local root) |
 | `LAKE_GIT_COMMIT` | | Set in the container image; recorded in each gold manifest |
 | `LAKE_CURRENT_TERMS_VERSION` | | Only for consent snapshots older than the backend's `current_terms_version` field |
@@ -281,6 +282,53 @@ uv run lake-train eval --run runs/<run id> --gold gold/eval_holdout/v1
 - **Answers:** `--samples` also writes every answer to `samples.jsonl` in the run folder, to read
   locally. They are customer-derived text, so never share or commit them.
 - **Smaller runs:** `--limit N` evaluates the first N examples only.
+
+### On RunPod
+
+When the data outgrows 6 GB, the same commands run on a RunPod GPU with `runpod-24gb.yaml`
+(Qwen3-8B, 4096-token context). The pod gets the image and a read-only token for the gold bucket only.
+It never sees bronze or silver, and gold carries placeholders, not personal details.
+
+Nothing on RunPod is created without a price. Before anything is created, Claude quotes the GPU type,
+the hourly price and the volume's storage cost, and creates it only after you say go.
+
+1. **Build and push the image** to a private registry, such as GitHub Container Registry. The
+   adapter-free image holds no data, but keep it private anyway.
+
+   ```powershell
+   docker build -f train/Dockerfile --build-arg GIT_COMMIT=$(git rev-parse HEAD) -t ghcr.io/<owner>/shahagent-train:<commit> .
+   docker push ghcr.io/<owner>/shahagent-train:<commit>
+   ```
+
+   - In RunPod, add the registry credentials (Settings → Container Registry Auth).
+2. **Network volume** (about 50 GB) in the data center where the GPU is. It is mounted at `/workspace`
+   and keeps the model cache (`/workspace/hf`) and `runs/` when the pod stops.
+3. **Secrets** (RunPod → Secrets), referenced from the pod's environment and never typed into the
+   image or a command:
+   - `LAKE_R2_ACCOUNT_ID`
+   - `LAKE_R2_ACCESS_KEY_ID` and `LAKE_R2_SECRET_ACCESS_KEY` (the read-only gold token)
+   - `LAKE_GOLD_BUCKET`
+   - optionally `HF_TOKEN`, for faster model downloads
+4. **Pod:** the image, a 24 GB GPU (RTX 4090, L4 or A5000 class), the volume on `/workspace`, the
+   secrets as environment variables, and no public ports. The image sets `LAKE_MODE=r2` and
+   `LAKE_GOLD_ONLY=true`.
+5. **Train and evaluate** in the pod's web terminal, in the background so a dropped connection
+   doesn't stop it:
+
+   ```bash
+   nohup sh -c 'lake-train sft --config runpod-24gb.yaml --gold gold/sft_chat/v<N> --runs /workspace/runs \
+     && lake-train eval --run /workspace/runs/$(ls -t /workspace/runs | head -1) --gold gold/eval_holdout/v<N>' \
+     > /workspace/train.log 2>&1 &
+   tail -f /workspace/train.log
+   ```
+
+   - Run `lake-train check-gpu --config runpod-24gb.yaml` first to confirm the 4-bit load.
+6. **Copy the run back:** `runpodctl send /workspace/runs/<run id>` in the pod, then
+   `runpodctl receive <code>` on your machine, into `runs/`.
+7. **Stop the pod** as soon as the run is copied.
+   - A stopped pod still bills its disk; the network volume bills storage until you delete it.
+   - Delete the volume once runs are copied and the model cache isn't needed.
+   - List what's left in RunPod → Pods and Storage.
 
 ## Gold datasets
 

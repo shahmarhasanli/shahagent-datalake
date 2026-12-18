@@ -197,3 +197,18 @@ def test_gold_goes_to_its_own_bucket_only_when_one_is_set():
 
     assert open_gold_store(Settings(**r2, gold_bucket="lake-gold"))._root == "lake-gold"
     assert open_gold_store(Settings(**r2))._root == open_store(Settings(**r2))._root == "lake"
+
+
+def test_a_training_machine_needs_only_the_gold_token_and_never_opens_the_lake():
+    from lake.storage import open_gold_store, open_store
+
+    gold_only = Settings(
+        mode="r2", gold_only=True, r2_account_id="acc", r2_access_key_id="id", r2_secret_access_key="secret",
+        gold_bucket="lake-gold",
+    )  # fmt: skip
+
+    assert open_gold_store(gold_only)._root == "lake-gold"
+    with pytest.raises(PermissionError):
+        open_store(gold_only)
+    with pytest.raises(ValueError, match="LAKE_GOLD_BUCKET"):
+        Settings(mode="r2", gold_only=True, r2_account_id="acc", r2_access_key_id="id", r2_secret_access_key="s")

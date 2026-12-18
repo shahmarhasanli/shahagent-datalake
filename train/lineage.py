@@ -10,6 +10,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
+from lake.gold.build import _pipeline_commit
 from train.config import TrainConfig
 from train.gold import GoldVersion
 
@@ -68,6 +69,8 @@ def run_record(
             "revision_resolved": revision_resolved,
             "fallback_used": fallback_used,
         },
+        # The commit of this repo that trained it (LAKE_GIT_COMMIT in the image, else git).
+        "trainer_commit": _pipeline_commit(),
         "config": config.model_dump(mode="json"),
         "examples": examples,
         "libraries": library_versions(),

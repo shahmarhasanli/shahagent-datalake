@@ -54,6 +54,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
     run without them. GPU tests are marked `gpu` and skipped by default.
 - `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
+- `train/Dockerfile`: the GPU training image for RunPod (`LAKE_MODE=r2`, `LAKE_GOLD_ONLY=true`, volume at
+  `/workspace`). The README's "On RunPod" section is the runbook.
 - `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 - `tests/lake_builder.py`: the `lake` fixture (in `conftest.py`). It adds workspaces, AI replies and labels,
