@@ -54,12 +54,58 @@ Container Apps job running `ingest` nightly) is a later step.
   - **Read:** it reads bronze.
   - **Write:** it writes gold, and deletes bronze only on a confirmed purge.
   - **Catalog:** a catalog token for the R2 Data Catalog (silver).
+  - **Gold bucket:** with `LAKE_GOLD_BUCKET` set, the token also needs write access to that bucket.
   - **Who may hold it:** only the job and the people who run the pipeline. Never put it in the
     backend's settings.
 - **`LAKE_REDACTION_KEY`:** a long random secret, kept with the pipeline's other secrets.
   - Losing it doesn't expose anything.
   - Changing it changes every placeholder, so rebuild silver (`lake rebuild-silver --all`) if you
     ever have to.
+
+## Dev rollout
+
+This turns the lake on in the dev environment, so the pipeline has real data. The steps involve
+accounts and secrets, so a person does them; none of them is in code.
+
+1. **Buckets:**
+   - Create `shahagent-lake-dev`, never the attachments bucket, and enable R2 Data Catalog on it.
+   - Optionally create `shahagent-lake-dev-gold` for gold.
+2. **Tokens** (R2 → Manage API tokens):
+
+   | For | Access | Buckets |
+   |---|---|---|
+   | Backend | Object write only | `shahagent-lake-dev` |
+   | Pipeline | Object read & write, plus a catalog token | `shahagent-lake-dev` (+ the gold bucket) |
+   | Training machines | Object read only | the gold bucket only |
+3. **Backend settings** on App Service `dev-sh-backend` (Configuration → Application settings, never
+   `appsettings.*.json`):
+   - `DataLake__Enabled=true`
+   - `DataLake__AccountId`
+   - `DataLake__BucketName=shahagent-lake-dev`
+   - `DataLake__AccessKeyId` and `DataLake__SecretAccessKey` (the backend token)
+
+   Then restart the app. Startup fails if a value is missing.
+4. **Consent:** in each dev workspace that may share, an admin turns on **Behavior → General → Help
+   improve the AI model**.
+5. **Use the AI for real work:**
+   - AI replies
+   - drafts sent with and without edits
+   - thumbs up and down
+   - tool approvals and rejections
+6. **Check the data** from your machine, with the pipeline token in your environment (`LAKE_MODE=r2`
+   and the `LAKE_R2_*`, `LAKE_CATALOG_*` and `LAKE_REDACTION_KEY` variables):
+
+   ```powershell
+   uv run lake doctor
+   uv run lake ingest
+   uv run lake governance status
+   ```
+
+   - **The Jobs worker isn't deployed for dev:** there are no consent snapshots, so also set
+     `LAKE_CURRENT_TERMS_VERSION=2026-12`. Consent then comes from the consent-change lines the API
+     writes when an admin switches the setting.
+   - **Deploying Jobs for dev** adds the snapshots and the nightly entity exports, and makes the
+     fallback unnecessary.
 
 ## Deletion runbook
 
@@ -95,6 +141,7 @@ Settings come only from environment variables:
 | `LAKE_R2_BUCKET` | | R2 mode: the lake bucket |
 | `LAKE_R2_ACCESS_KEY_ID` / `LAKE_R2_SECRET_ACCESS_KEY` | | R2 mode: the pipeline's **read/write** token (not the backend's write-only one) |
 | `LAKE_CATALOG_URI` / `LAKE_CATALOG_WAREHOUSE` / `LAKE_CATALOG_TOKEN` | | R2 mode: the Iceberg REST catalog (R2 Data Catalog) for silver |
+| `LAKE_GOLD_BUCKET` | | R2 mode: a separate bucket for gold, so training machines get a gold-only read token. Empty: the lake bucket |
 | `LAKE_GOLD_PREFIX` | `gold` | Where gold datasets are written (same bucket, or under the local root) |
 | `LAKE_GIT_COMMIT` | | Set in the container image; recorded in each gold manifest |
 | `LAKE_CURRENT_TERMS_VERSION` | | Only for consent snapshots older than the backend's `current_terms_version` field |

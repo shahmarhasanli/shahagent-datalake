@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     bronze_prefix: str = Field(default="bronze")
     # Where gold datasets are written, in the same bucket (or local root).
     gold_prefix: str = Field(default="gold")
+    # R2 mode: put gold in its own bucket, so training machines can get a read-only token for gold
+    # alone and never see bronze or silver. Empty: gold goes in the lake bucket.
+    gold_bucket: str | None = None
 
     # R2 mode: the Iceberg REST catalog (R2 Data Catalog) that holds the silver tables.
     catalog_uri: str | None = None

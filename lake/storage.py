@@ -125,18 +125,28 @@ class _FileSystemStore:
         return sorted(info.path[root_len:].replace("\\", "/") for info in infos if info.type == fs.FileType.File)
 
 
+def _r2(settings: Settings) -> fs.S3FileSystem:
+    return fs.S3FileSystem(
+        access_key=settings.r2_access_key_id,
+        secret_key=settings.r2_secret_access_key.get_secret_value() if settings.r2_secret_access_key else None,
+        endpoint_override=settings.r2_endpoint,
+        region="auto",
+    )
+
+
 def open_store(settings: Settings) -> BronzeStore:
     if settings.mode is LakeMode.r2:
-        s3 = fs.S3FileSystem(
-            access_key=settings.r2_access_key_id,
-            secret_key=settings.r2_secret_access_key.get_secret_value() if settings.r2_secret_access_key else None,
-            endpoint_override=settings.r2_endpoint,
-            region="auto",
-        )
-        return _FileSystemStore(s3, settings.r2_bucket or "", settings.bronze_prefix)
+        return _FileSystemStore(_r2(settings), settings.r2_bucket or "", settings.bronze_prefix)
 
     root = Path(settings.local_root).resolve()
     return _FileSystemStore(fs.LocalFileSystem(), root.as_posix(), settings.bronze_prefix)
+
+
+def open_gold_store(settings: Settings) -> BronzeStore:
+    """Where gold is written and read: ``LAKE_GOLD_BUCKET`` when set (R2 mode), else the lake store."""
+    if settings.mode is LakeMode.r2 and settings.gold_bucket:
+        return _FileSystemStore(_r2(settings), settings.gold_bucket, settings.bronze_prefix)
+    return open_store(settings)
 
 
 def iter_lines(payload: bytes) -> Iterator[bytes]:

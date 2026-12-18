@@ -178,3 +178,22 @@ def test_doctor_command_exits_1_on_bad_data(settings: Settings, bronze, monkeypa
 
     assert result.exit_code == 1
     assert "invalid_json: 1" in result.output
+
+
+def test_gold_goes_to_its_own_bucket_only_when_one_is_set():
+    from lake.storage import open_gold_store, open_store
+
+    r2 = {
+        "mode": "r2",
+        "r2_account_id": "acc",
+        "r2_bucket": "lake",
+        "r2_access_key_id": "id",
+        "r2_secret_access_key": "secret",
+        "catalog_uri": "https://catalog.example",
+        "catalog_warehouse": "wh",
+        "catalog_token": "token",
+        "redaction_key": "key",
+    }
+
+    assert open_gold_store(Settings(**r2, gold_bucket="lake-gold"))._root == "lake-gold"
+    assert open_gold_store(Settings(**r2))._root == open_store(Settings(**r2))._root == "lake"

@@ -181,6 +181,7 @@ def build_gold_command(
     from lake.catalog import open_catalog
     from lake.gold.build import build
     from lake.gold.builders import DATASETS
+    from lake.storage import open_gold_store
 
     if dataset not in DATASETS:
         typer.echo(f"Unknown dataset {dataset!r}; one of {', '.join(DATASETS)}.", err=True)
@@ -189,7 +190,7 @@ def build_gold_command(
     result = build(
         dataset,
         open_catalog(settings),
-        open_store(settings),
+        open_gold_store(settings),
         settings.gold_prefix,
         dry_run=dry_run,
         fallback_terms_version=settings.current_terms_version,
