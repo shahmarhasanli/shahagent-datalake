@@ -19,6 +19,7 @@ uv run lake rebuild-silver --table messages
 uv run lake governance status # eligible workspaces, by hashed id
 uv run lake apply-deletions   # contact deletions + 30-day workspace purge (silver)
 uv run lake build-gold sft_chat --dry-run
+uv run lake readiness         # enough consented data for a smoke run? (thresholds: config/readiness.yaml)
 ```
 
 Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
@@ -40,9 +41,12 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/gold/select.py`: OpenAI format, placeholder renumbering, holdout, language, dedupe and the per-workspace cap.
 - `lake/gold/builders.py`: the selection rules of each dataset.
 - `lake/gold/build.py`: versioned output and `manifest.json`. Settings are in `config/gold.yaml`.
+- `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
+- `tests/lake_builder.py`: the `lake` fixture (in `conftest.py`). It adds workspaces, AI replies and labels,
+  then ingests. Use it for tests above silver.
 
 ## Rules
 

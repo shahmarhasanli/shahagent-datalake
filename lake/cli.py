@@ -207,3 +207,25 @@ def build_gold_command(
                    f"labels {counts['by_label_source']}")  # fmt: skip
     if result.prefix:
         typer.echo(f"written: {result.prefix}/ (manifest.json last)")
+
+
+@app.command("readiness")
+def readiness_command() -> None:
+    """Is there enough consented data for a fine-tuning smoke run? Exits 1 when not."""
+    from lake.catalog import open_catalog
+    from lake.readiness import check
+    from lake.storage import open_gold_store
+
+    settings = get_settings()
+    result = check(
+        open_catalog(settings),
+        open_gold_store(settings),
+        settings.gold_prefix,
+        fallback_terms_version=settings.current_terms_version,
+    )
+    for item in result.checks:
+        mark = {True: "PASS", False: "FAIL", None: "info"}[item.passed]
+        typer.echo(f"{mark:5} {item.name:26} {item.detail}")
+    typer.echo("ready for a smoke run" if result.ready else "not ready")
+    if not result.ready:
+        raise typer.Exit(code=1)

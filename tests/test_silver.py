@@ -5,11 +5,10 @@ from datetime import timedelta
 
 import pytest
 
-from lake.catalog import open_catalog, silver_duckdb
+from lake.catalog import silver_duckdb
 from lake.silver import ingest as ingest_module
 from lake.silver import tables
 from lake.silver.ingest import ingest, rebuild
-from lake.silver.redact import Redactor
 from tests import bronze_factory as bf
 from tests.conftest import NOW
 
@@ -33,16 +32,6 @@ RAW = {
     "name_tr": "Ayşe Yılmaz",
     "name_en": "John Smith",
 }
-
-
-@pytest.fixture(scope="session")
-def redactor() -> Redactor:
-    return Redactor(b"test-key")
-
-
-@pytest.fixture
-def catalog(settings):
-    return open_catalog(settings)
 
 
 def rows(catalog, name: str) -> list[dict]:

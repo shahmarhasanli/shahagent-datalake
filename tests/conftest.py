@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from lake.catalog import open_catalog
 from lake.config import Settings
+from lake.gold.build import load_config
+from lake.silver.redact import Redactor
 from lake.storage import open_store
 from tests.bronze_factory import BronzeWriter
 
@@ -32,3 +35,27 @@ def bronze(settings: Settings) -> BronzeWriter:
 @pytest.fixture
 def store(settings: Settings):
     return open_store(settings)
+
+
+@pytest.fixture(scope="session")
+def redactor() -> Redactor:
+    """Loading the name model takes seconds: one per test session."""
+    return Redactor(b"test-key")
+
+
+@pytest.fixture
+def catalog(settings: Settings):
+    return open_catalog(settings)
+
+
+@pytest.fixture
+def config():
+    """The gold config from config/gold.yaml; tests override keys with ``config | {...}``."""
+    return load_config()
+
+
+@pytest.fixture
+def lake(bronze, store, catalog, redactor):
+    from tests.lake_builder import Lake
+
+    return Lake(bronze, store, catalog, redactor)

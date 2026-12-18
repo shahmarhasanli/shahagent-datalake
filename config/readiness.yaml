@@ -1,0 +1,13 @@
+# Thresholds for `lake readiness`: is there enough consented data for a fine-tuning smoke run?
+# A smoke run proves the toolchain and gives a first base-vs-adapter comparison; a production run
+# needs far more (thousands of examples from many workspaces).
+
+min_eligible_workspaces: 1
+
+sft_chat:
+  min_train: 300
+  min_eval: 30
+
+# Distinct label sources in sft_chat (thumbs_up, draft_unedited, sent): data that is all "sent"
+# means nobody has rated anything yet.
+min_label_sources: 2

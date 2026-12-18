@@ -186,6 +186,16 @@ because Iceberg's partition folders make paths long.
     eligible workspaces.
   - `--dry-run` prints only the counts.
 
+- `uv run lake readiness`
+  - Says whether there is enough consented data for a fine-tuning smoke run.
+  - It makes dry gold builds (nothing is written) and checks them against `config/readiness.yaml`:
+    - eligible workspaces
+    - `sft_chat` train and eval counts
+    - label sources
+  - It also reports the language mix, the p95 example length, and the `dpo_pairs` and `tool_calls`
+    counts.
+  - Exits 1 when not ready, with the reason for each failed check.
+
 ## Gold datasets
 
 Each build writes `<LAKE_GOLD_PREFIX>/<dataset>/v<N>/` with `train.jsonl`, `eval.jsonl` and

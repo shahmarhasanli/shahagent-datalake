@@ -2,31 +2,18 @@
 
 from datetime import timedelta
 
-import pytest
 from typer.testing import CliRunner
 
-from lake.catalog import open_catalog
 from lake.cli import app
 from lake.governance import apply_deletions, resolve
 from lake.silver import tables
 from lake.silver.ingest import ingest, rebuild
-from lake.silver.redact import Redactor
 from tests import bronze_factory as bf
 from tests.conftest import NOW
 
 TERMS = "2026-12"
 DAY = "2026-12-17"
 AT = NOW - timedelta(days=1)
-
-
-@pytest.fixture(scope="session")
-def redactor() -> Redactor:
-    return Redactor(b"test-key")
-
-
-@pytest.fixture
-def catalog(settings):
-    return open_catalog(settings)
 
 
 def snapshot(bronze, *lines, day: str = DAY) -> None:
