@@ -41,6 +41,7 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/gold/builders.py`: the selection rules of each dataset.
 - `lake/gold/build.py`: versioned output and `manifest.json`. Settings are in `config/gold.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
+- `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 
 ## Rules
