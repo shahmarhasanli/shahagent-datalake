@@ -196,6 +196,27 @@ because Iceberg's partition folders make paths long.
     counts.
   - Exits 1 when not ready, with the reason for each failed check.
 
+## Analysis
+
+`notebooks/lake_analysis.ipynb` charts the aggregates from `lake/analysis.py`:
+- the consent funnel
+- volume, failures and latency per day
+- tokens and estimated cost (you fill in the prices)
+- tool use and failure rates
+- quality-label coverage
+- languages and lengths
+- the gold versions built so far
+
+```powershell
+uv sync --group analysis
+uv run --group analysis jupyter lab notebooks/lake_analysis.ipynb
+```
+
+- **Aggregates only:** workspaces appear as hashed ids.
+- **Who is included:** operational figures can include every workspace (`ELIGIBLE_ONLY = False`).
+  Figures derived from content (labels, languages, lengths) always use eligible workspaces only.
+- **Clear all outputs before committing.** A test fails on a notebook with saved outputs.
+
 ## Gold datasets
 
 Each build writes `<LAKE_GOLD_PREFIX>/<dataset>/v<N>/` with `train.jsonl`, `eval.jsonl` and

@@ -29,8 +29,14 @@ build-backend = "hatchling.build"
 packages = ["lake"]
 
 [dependency-groups]
+analysis = [
+    "jupyterlab>=4",
+    "matplotlib>=3.9",
+    "pandas>=2.2",
+]
 dev = [
     "datasets>=3",
+    "pandas>=2.2",
     "pytest>=8",
     "ruff>=0.8",
 ]

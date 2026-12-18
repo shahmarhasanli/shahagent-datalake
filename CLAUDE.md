@@ -41,6 +41,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/gold/select.py`: OpenAI format, placeholder renumbering, holdout, language, dedupe and the per-workspace cap.
 - `lake/gold/builders.py`: the selection rules of each dataset.
 - `lake/gold/build.py`: versioned output and `manifest.json`. Settings are in `config/gold.yaml`.
+- `lake/analysis.py`: aggregate DataFrames for `notebooks/lake_analysis.ipynb`. The notebook stays thin; logic
+  goes here with a test.
 - `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
@@ -64,6 +66,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   field goes through `Redactor` in `rows.py`, with a test in `tests/test_silver.py` that plants personal
   details and checks none survive.
 - **Change redaction behaviour → bump `REDACTION_VERSION`.**
+- **Analysis returns aggregates only**, with hashed workspace ids. Content-derived figures use eligible
+  workspaces only. Commit notebooks with no outputs (`tests/test_analysis.py` checks).
 - **Gold versions are immutable.** Never write into an existing `v<N>`. Never change `holdout_percent`
   casually: it decides which conversations are held out.
 - **Tests run in local mode on a short temp folder** (the `settings` fixture) and never touch the network
