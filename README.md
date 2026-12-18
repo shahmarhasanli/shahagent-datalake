@@ -28,6 +28,8 @@ Settings come only from environment variables:
 | `LAKE_R2_BUCKET` | | R2 mode: the lake bucket |
 | `LAKE_R2_ACCESS_KEY_ID` / `LAKE_R2_SECRET_ACCESS_KEY` | | R2 mode: the pipeline's **read/write** token (not the backend's write-only one) |
 | `LAKE_CATALOG_URI` / `LAKE_CATALOG_WAREHOUSE` / `LAKE_CATALOG_TOKEN` | | R2 mode: the Iceberg REST catalog (R2 Data Catalog) for silver |
+| `LAKE_GOLD_PREFIX` | `gold` | Where gold datasets are written (same bucket, or under the local root) |
+| `LAKE_GIT_COMMIT` | | Set in the container image; recorded in each gold manifest |
 | `LAKE_CURRENT_TERMS_VERSION` | | Only for consent snapshots older than the backend's `current_terms_version` field |
 | `LAKE_REDACTION_KEY` | dev key in local mode | Secret key for placeholder hashes. Required in R2 mode. Never change it: a new key means rebuilding silver |
 
@@ -64,6 +66,57 @@ because Iceberg's partition folders make paths long.
     from bronze never comes back.
   - With `--purge-bronze --confirm` it also deletes those workspaces' bronze objects. This can't be
     undone. Without `--confirm` it only counts them.
+
+- `uv run lake build-gold <dataset> [--dry-run]`
+  - Builds a new version of `sft_chat`, `tool_calls`, `dpo_pairs` or `eval_holdout` from the
+    eligible workspaces.
+  - `--dry-run` prints only the counts.
+
+## Gold datasets
+
+Each build writes `<LAKE_GOLD_PREFIX>/<dataset>/v<N>/` with `train.jsonl`, `eval.jsonl` and
+`manifest.json`. The next free `N` is used, and an existing version is never written to.
+`manifest.json` is written last, so a folder without one is incomplete.
+
+| Dataset | Rows | Format |
+|---|---|---|
+| `sft_chat` | Replies with a thumbs up, drafts sent unedited, and (with `include_unlabelled`) replies the AI sent that nobody marked. Never kept: a net thumbs down, a hand-off right after the reply, a rejected tool call, or an edited draft. | `{"messages": [...], "tools"?: [...], "meta": {...}}`, OpenAI chat format |
+| `tool_calls` | The `sft_chat` replies that called tools, where every AI activity of the run succeeded | Same as `sft_chat` |
+| `dpo_pairs` | Two kinds of pair: an edited draft (chosen = what staff sent, rejected = the AI draft), and thumbs up vs thumbs down on replies to the same prompt | `{"prompt": [...], "chosen": [...], "rejected": [...], "meta": {...}}` (TRL) |
+| `eval_holdout` | The `sft_chat` examples from holdout conversations | `eval.jsonl` only |
+
+How the rows are chosen:
+
+- **Only sent replies:** a run counts only when the AI posted it, or staff sent it as a draft.
+  Drafts nobody used never become examples.
+- **Holdout:** a conversation is held out when `sha256(conversation_id) mod 100 < holdout_percent`.
+  The split is the same in every version, and held-out conversations are never in `train.jsonl`.
+- **Near-duplicates:** examples whose last user turn plus answer are near-duplicates are dropped.
+  This uses MinHash, at Jaccard ≥ `near_duplicate_jaccard`, and the earliest example is kept.
+- **Per-workspace cap:** no workspace keeps more than `max_share_per_tenant` of a dataset. The cap
+  applies only once there are at least `1 / share` eligible workspaces; until then it is skipped,
+  and the manifest says so.
+- **Placeholders:** they are renumbered per example (`<PHONE_1>`, `<PERSON_2>`), so no hash reaches
+  training data.
+- **Language:** each example's language is detected (`az`, `en`, `tr`, `ru`) and counted in the
+  manifest.
+
+`manifest.json` holds:
+- the silver snapshot ids that were read
+- the pipeline commit
+- the config from `config/gold.yaml`
+- `REDACTION_VERSION` and the current terms version
+- the selection counts
+- per split, counts by hashed workspace, language, use case and label source
+- each file's row count and sha256
+
+Load a version with Hugging Face `datasets`:
+
+```python
+from datasets import load_dataset
+
+sft = load_dataset("json", data_files="lake-data/gold/sft_chat/v1/train.jsonl", split="train")
+```
 
 ## Consent and deletion rules
 

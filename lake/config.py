@@ -29,6 +29,8 @@ class Settings(BaseSettings):
 
     # Same as the backend's DataLake:Prefix.
     bronze_prefix: str = Field(default="bronze")
+    # Where gold datasets are written, in the same bucket (or local root).
+    gold_prefix: str = Field(default="gold")
 
     # R2 mode: the Iceberg REST catalog (R2 Data Catalog) that holds the silver tables.
     catalog_uri: str | None = None
@@ -62,6 +64,7 @@ class Settings(BaseSettings):
             if missing:
                 raise ValueError(f"LAKE_MODE=r2 needs: {', '.join('LAKE_' + m.upper() for m in missing)}")
         self.bronze_prefix = self.bronze_prefix.strip().strip("/") or "bronze"
+        self.gold_prefix = self.gold_prefix.strip().strip("/") or "gold"
         return self
 
     @property

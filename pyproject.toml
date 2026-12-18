@@ -13,6 +13,9 @@ dependencies = [
     "spacy>=3.8,<3.9",
     "duckdb>=1.1",
     "xx-ent-wiki-sm",
+    "datasketch>=1.6",
+    "lingua-language-detector>=2.0",
+    "pyyaml>=6",
 ]
 
 [project.scripts]
@@ -27,6 +30,7 @@ packages = ["lake"]
 
 [dependency-groups]
 dev = [
+    "datasets>=3",
     "pytest>=8",
     "ruff>=0.8",
 ]

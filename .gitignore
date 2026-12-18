@@ -10,9 +10,9 @@ __pycache__/
 *.db-journal
 
 # Local lake data and built datasets: never committed
-lake-data/
-warehouse/
-gold/
+/lake-data/
+/warehouse/
+/gold/
 
 # Claude Code personal settings
 .claude/settings.local.json

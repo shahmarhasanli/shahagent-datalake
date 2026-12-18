@@ -70,6 +70,10 @@ class BronzeStore(Protocol):
 
     def delete(self, keys: Iterable[str]) -> int: ...
 
+    def write(self, key: str, payload: bytes) -> None: ...
+
+    def list_keys(self, prefix: str) -> list[str]: ...
+
 
 class _FileSystemStore:
     """Bronze on any pyarrow filesystem; ``root`` is the path that holds the prefix folder."""
@@ -106,6 +110,19 @@ class _FileSystemStore:
             self._fs.delete_file(self._path(key))
             count += 1
         return count
+
+    def write(self, key: str, payload: bytes) -> None:
+        path = self._path(key)
+        self._fs.create_dir(path.rsplit("/", 1)[0], recursive=True)
+        with self._fs.open_output_stream(path, compression=None) as stream:
+            stream.write(payload)
+
+    def list_keys(self, prefix: str) -> list[str]:
+        """Every file key under ``prefix`` (relative to the bucket or local root)."""
+        base = self._path(prefix.rstrip("/"))
+        infos = self._fs.get_file_info(fs.FileSelector(base, recursive=True, allow_not_found=True))
+        root_len = len(self._root) + 1 if self._root else 0
+        return sorted(info.path[root_len:].replace("\\", "/") for info in infos if info.type == fs.FileType.File)
 
 
 def open_store(settings: Settings) -> BronzeStore:

@@ -104,6 +104,7 @@ def feedback(
     run_id: str | None = None,
     reason: str | None = None,
     actor_type: str = "employee",
+    actor_id: str | None = None,
 ) -> dict[str, Any]:
     record = {
         "schema": "feedback.v1",
@@ -117,7 +118,7 @@ def feedback(
         "message_id": message_id,
         "run_id": run_id,
         "actor_type": actor_type,
-        "actor_id": new_id() if actor_type == "employee" else None,
+        "actor_id": (actor_id or new_id()) if actor_type == "employee" else None,
     }
     return record  # the backend writes nulls here (Dictionary<string, object?>)
 

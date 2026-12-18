@@ -1,0 +1,21 @@
+# Gold dataset settings. Recorded in every manifest, so a dataset version can be rebuilt the same way.
+
+# Conversations whose hash falls below this percentage are the evaluation holdout: never in train.
+# Changing it changes which conversations are held out; keep it fixed.
+holdout_percent: 5
+
+# No workspace may make up more than this share of a dataset. Applied only once there are enough
+# eligible workspaces to meet it (1 / share, so 5 at 0.2); until then the manifest says it was skipped.
+max_share_per_tenant: 0.2
+
+# Two examples whose last user turn plus answer are at least this similar (Jaccard on MinHash) count
+# as near-duplicates; the earliest one is kept.
+near_duplicate_jaccard: 0.9
+
+datasets:
+  sft_chat:
+    # Replies the AI sent that got no label at all. Off: only thumbs-up and drafts sent unedited.
+    include_unlabelled: true
+  tool_calls: {}
+  dpo_pairs: {}
+  eval_holdout: {}

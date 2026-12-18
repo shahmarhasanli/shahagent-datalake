@@ -170,3 +170,39 @@ def apply_deletions_command(
         raise typer.Exit(code=2)
     if report.bronze_deleted:
         typer.echo(f"bronze objects deleted: {report.bronze_objects}")
+
+
+@app.command("build-gold")
+def build_gold_command(
+    dataset: str = typer.Argument(..., help="sft_chat, tool_calls, dpo_pairs or eval_holdout."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the counts only; write nothing."),
+) -> None:
+    """Build a new version of a gold dataset from the eligible workspaces' silver data."""
+    from lake.catalog import open_catalog
+    from lake.gold.build import build
+    from lake.gold.builders import DATASETS
+
+    if dataset not in DATASETS:
+        typer.echo(f"Unknown dataset {dataset!r}; one of {', '.join(DATASETS)}.", err=True)
+        raise typer.Exit(code=2)
+    settings = get_settings()
+    result = build(
+        dataset,
+        open_catalog(settings),
+        open_store(settings),
+        settings.gold_prefix,
+        dry_run=dry_run,
+        fallback_terms_version=settings.current_terms_version,
+    )
+    manifest = result.manifest
+    selection = manifest["selection"]
+    typer.echo(f"{dataset}: eligible workspaces {manifest['eligible_workspaces']}, found {selection['found']}, "
+               f"near-duplicates dropped {selection['near_duplicates_dropped']}, "
+               f"cap dropped {selection['tenant_cap']['dropped']}")  # fmt: skip
+    if selection["tenant_cap"]["note"]:
+        typer.echo(f"  tenant cap {selection['tenant_cap']['note']}")
+    for split, counts in manifest["splits"].items():
+        typer.echo(f"  {split}: {counts['rows']} rows, languages {counts['by_language']}, "
+                   f"labels {counts['by_label_source']}")  # fmt: skip
+    if result.prefix:
+        typer.echo(f"written: {result.prefix}/ (manifest.json last)")

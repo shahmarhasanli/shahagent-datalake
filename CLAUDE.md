@@ -18,6 +18,7 @@ uv run lake ingest            # bronze -> silver (Iceberg), redacted, incrementa
 uv run lake rebuild-silver --table messages
 uv run lake governance status # eligible workspaces, by hashed id
 uv run lake apply-deletions   # contact deletions + 30-day workspace purge (silver)
+uv run lake build-gold sft_chat --dry-run
 ```
 
 Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
@@ -35,6 +36,10 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/silver/rows.py`: turns a bronze record into a silver row and redacts its free text.
 - `lake/silver/ingest.py`: incremental ingest and `rebuild`.
 - `lake/governance.py`: consent resolution (`resolve` → `eligible_tenants`), contact deletions and workspace purges.
+- `lake/gold/runs.py`: one sent AI reply per run, with its labels joined (votes, drafts, hand-offs, rejections).
+- `lake/gold/select.py`: OpenAI format, placeholder renumbering, holdout, language, dedupe and the per-workspace cap.
+- `lake/gold/builders.py`: the selection rules of each dataset.
+- `lake/gold/build.py`: versioned output and `manifest.json`. Settings are in `config/gold.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 
@@ -54,6 +59,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   field goes through `Redactor` in `rows.py`, with a test in `tests/test_silver.py` that plants personal
   details and checks none survive.
 - **Change redaction behaviour → bump `REDACTION_VERSION`.**
+- **Gold versions are immutable.** Never write into an existing `v<N>`. Never change `holdout_percent`
+  casually: it decides which conversations are held out.
 - **Tests run in local mode on a short temp folder** (the `settings` fixture) and never touch the network
   or a real bucket.
 - **Credentials come only from the environment.** Never read or commit `.env`.
