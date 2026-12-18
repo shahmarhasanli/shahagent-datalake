@@ -28,6 +28,7 @@ Settings come only from environment variables:
 | `LAKE_R2_BUCKET` | | R2 mode: the lake bucket |
 | `LAKE_R2_ACCESS_KEY_ID` / `LAKE_R2_SECRET_ACCESS_KEY` | | R2 mode: the pipeline's **read/write** token (not the backend's write-only one) |
 | `LAKE_CATALOG_URI` / `LAKE_CATALOG_WAREHOUSE` / `LAKE_CATALOG_TOKEN` | | R2 mode: the Iceberg REST catalog (R2 Data Catalog) for silver |
+| `LAKE_CURRENT_TERMS_VERSION` | | Only for consent snapshots older than the backend's `current_terms_version` field |
 | `LAKE_REDACTION_KEY` | dev key in local mode | Secret key for placeholder hashes. Required in R2 mode. Never change it: a new key means rebuilding silver |
 
 In local mode, silver lives next to bronze: `<LAKE_LOCAL_ROOT>/catalog.db` and
@@ -51,6 +52,31 @@ because Iceberg's partition folders make paths long.
 - `uv run lake rebuild-silver --table messages` (or `--all`)
   - Drops the named silver tables and ingests their bronze again.
   - Run it after `REDACTION_VERSION` changes; `lake ingest` tells you when.
+
+- `uv run lake governance status`
+  - Lists every workspace by hashed id: whether it is eligible for gold, and the reason if not.
+  - Reasons: `sharing_off`, `outdated_terms`, `unknown_current_terms`, `deleted`.
+  - Also shows whether its 30-day purge is due.
+- `uv run lake apply-deletions [--purge-bronze --confirm]`
+  - Removes the conversations of deleted contacts from every silver table.
+  - Purges workspaces that have stayed deleted for 30 days from silver.
+  - `lake ingest` and `lake rebuild-silver` run this step themselves afterwards, so data re-read
+    from bronze never comes back.
+  - With `--purge-bronze --confirm` it also deletes those workspaces' bronze objects. This can't be
+    undone. Without `--confirm` it only counts them.
+
+## Consent and deletion rules
+
+`lake/governance.py` applies backend doc §7 for every gold builder:
+
+- **Consent state:** a workspace's consent is its latest snapshot, overridden by any consent change
+  written after that snapshot.
+- **Eligible for gold:** sharing is on, the workspace's terms version equals `current_terms_version`
+  from the newest snapshot, and the workspace isn't deleted.
+- **Deleted workspaces:** a deleted workspace is excluded at once. Its silver rows are purged after
+  30 days. Its consent and deletion records stay, because they hold only ids and flags.
+- **Contact deletions:** a contact deletion removes the contact's conversations from `ai_traces`,
+  `feedback`, `message_links`, `conversations`, `messages` and `ai_activities`.
 
 ## Silver tables
 

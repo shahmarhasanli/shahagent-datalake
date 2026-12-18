@@ -16,6 +16,8 @@ uv run lake --help
 uv run lake doctor            # parse all bronze, report counts per dataset
 uv run lake ingest            # bronze -> silver (Iceberg), redacted, incremental
 uv run lake rebuild-silver --table messages
+uv run lake governance status # eligible workspaces, by hashed id
+uv run lake apply-deletions   # contact deletions + 30-day workspace purge (silver)
 ```
 
 Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
@@ -32,6 +34,7 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/silver/redact.py`: removes personal details. It holds `REDACTION_VERSION`.
 - `lake/silver/rows.py`: turns a bronze record into a silver row and redacts its free text.
 - `lake/silver/ingest.py`: incremental ingest and `rebuild`.
+- `lake/governance.py`: consent resolution (`resolve` → `eligible_tenants`), contact deletions and workspace purges.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 
@@ -42,8 +45,11 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   version, never an edit to an existing one.
 - **Never print, log or put record content in an error.** That covers message text, prompts,
   completions and names. Report counts, ids and reason codes only.
-- **Only consented workspaces reach gold** (backend doc §7). Cross-workspace reads happen only here,
-  and nothing from the lake is served back to the API.
+- **Only consented workspaces reach gold** (backend doc §7). Gold builders take the workspace list only from
+  `governance.resolve(...).eligible_tenants`; never re-implement the rule. Cross-workspace reads happen only
+  here, and nothing from the lake is served back to the API.
+- **Deletions are re-applied after every ingest or rebuild.** A new silver table with conversation data must be
+  added to `governance.CONVERSATION_TABLES`.
 - **Free text is redacted before it is written to silver.** Raw text exists only in bronze. A new free-text
   field goes through `Redactor` in `rows.py`, with a test in `tests/test_silver.py` that plants personal
   details and checks none survive.

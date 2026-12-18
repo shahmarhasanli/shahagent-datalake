@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # gives every value a new placeholder, so silver must then be rebuilt.
     redaction_key: SecretStr | None = None
 
+    # Only for consent snapshots written before the backend added current_terms_version.
+    current_terms_version: str | None = None
+
     @model_validator(mode="after")
     def _check_r2(self) -> "Settings":
         if self.mode is LakeMode.r2:

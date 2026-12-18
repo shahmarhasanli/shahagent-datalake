@@ -73,8 +73,10 @@ def ingest_command() -> None:
     from lake.silver.redact import Redactor
 
     settings = get_settings()
-    report = ingest(open_store(settings), open_catalog(settings), Redactor(settings.redaction_key_bytes))
+    catalog = open_catalog(settings)
+    report = ingest(open_store(settings), catalog, Redactor(settings.redaction_key_bytes))
     _print_ingest(report)
+    _apply_deletions(catalog)
 
 
 @app.command("rebuild-silver")
@@ -95,5 +97,76 @@ def rebuild_silver_command(
         raise typer.Exit(code=2)
 
     settings = get_settings()
-    report = rebuild(open_store(settings), open_catalog(settings), Redactor(settings.redaction_key_bytes), names)
+    catalog = open_catalog(settings)
+    report = rebuild(open_store(settings), catalog, Redactor(settings.redaction_key_bytes), names)
     _print_ingest(report)
+    _apply_deletions(catalog)
+
+
+def _print_deletions(report) -> None:
+    typer.echo(f"contact deletions applied: {report.contact_deletions}")
+    for name, count in sorted(report.rows_deleted.items()):
+        if count:
+            typer.echo(f"    rows removed from {name}: {count}")
+    for tenant in report.workspaces_purged:
+        typer.echo(f"workspace purged (deleted 30+ days): {tenant}")
+
+
+def _apply_deletions(catalog) -> None:
+    """Re-applied after every ingest, so data re-read from bronze can't come back."""
+    from lake.governance import apply_deletions
+
+    settings = get_settings()
+    _print_deletions(apply_deletions(catalog, fallback_terms_version=settings.current_terms_version))
+
+
+governance_app = typer.Typer(no_args_is_help=True, help="Consent and deletions.")
+app.add_typer(governance_app, name="governance")
+
+
+@governance_app.command("status")
+def governance_status_command() -> None:
+    """Each workspace's consent state, by hashed id. Only eligible workspaces reach gold."""
+    from lake.catalog import open_catalog
+    from lake.governance import resolve, tenant_hash
+
+    settings = get_settings()
+    governance = resolve(open_catalog(settings), fallback_terms_version=settings.current_terms_version)
+    typer.echo(f"current terms version: {governance.current_terms_version or 'unknown'}")
+    header = f"{'workspace':14} {'eligible':9} {'reason':22} {'terms':10} {'deleted':12} purge_due"
+    typer.echo(header)
+    typer.echo("-" * len(header))
+    for status in sorted(governance.workspaces.values(), key=lambda item: (not item.eligible, item.reason)):
+        deleted = status.deleted_at.date().isoformat() if status.deleted_at else "-"
+        typer.echo(
+            f"{tenant_hash(status.tenant_id):14} {'yes' if status.eligible else 'no':9} {status.reason:22} "
+            f"{status.terms_version or '-':10} {deleted:12} {'yes' if status.purge_due else 'no'}"
+        )
+    typer.echo(f"eligible: {len(governance.eligible_tenants)} of {len(governance.workspaces)}")
+
+
+@app.command("apply-deletions")
+def apply_deletions_command(
+    purge_bronze: bool = typer.Option(False, "--purge-bronze", help="Also delete bronze of purged workspaces."),
+    confirm: bool = typer.Option(False, "--confirm", help="Needed with --purge-bronze: bronze deletes are final."),
+) -> None:
+    """Apply contact deletions and purge workspaces deleted 30+ days ago from silver."""
+    from lake.catalog import open_catalog
+    from lake.governance import apply_deletions
+
+    settings = get_settings()
+    report = apply_deletions(
+        open_catalog(settings),
+        open_store(settings),
+        purge_bronze=purge_bronze and confirm,
+        fallback_terms_version=settings.current_terms_version,
+    )
+    _print_deletions(report)
+    if purge_bronze and not confirm:
+        typer.echo(
+            f"{report.bronze_objects} bronze objects belong to purged workspaces. Nothing was deleted from "
+            "bronze: run again with --purge-bronze --confirm to delete them for good."
+        )
+        raise typer.Exit(code=2)
+    if report.bronze_deleted:
+        typer.echo(f"bronze objects deleted: {report.bronze_objects}")

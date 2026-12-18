@@ -173,12 +173,13 @@ class RowBuilder:
         }
 
     def _message(self, record: MessageV1) -> dict[str, Any]:
-        scope = _scope(record, record.conversation_id)
+        scope = _scope(record, record.conversation_id.lower() if record.conversation_id else None)
         return {
             "row_id": record.row_id,
             "updated_at": record.updated_at,
             "message_id": record.message_id,
-            "conversation_id": record.conversation_id,
+            # Lower case like every other id, so deletions match it.
+            "conversation_id": record.conversation_id.lower() if record.conversation_id else None,
             "parent_message_id": record.parent_message_id,
             "channel": record.channel,
             "provider": record.provider,
