@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+
+# Local lake data and built datasets: never committed
+lake-data/
+warehouse/
+gold/
+
+# Claude Code personal settings
+.claude/settings.local.json
