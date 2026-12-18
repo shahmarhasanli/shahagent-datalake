@@ -1,3 +1,5 @@
+import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,9 +13,15 @@ NOW = datetime(2026, 12, 18, 2, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    """Local mode on a fresh temporary folder. No test touches the network."""
-    return Settings(mode="local", local_root=tmp_path / "lake-data")
+def settings():
+    """Local mode on a fresh temporary folder. No test touches the network.
+
+    Not pytest's tmp_path: its long names plus Iceberg's partition folders pass Windows' 260-character
+    path limit.
+    """
+    root = Path(tempfile.mkdtemp(prefix="lk"))
+    yield Settings(mode="local", local_root=root)
+    shutil.rmtree(root, ignore_errors=True)
 
 
 @pytest.fixture

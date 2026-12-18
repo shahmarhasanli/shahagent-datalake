@@ -30,18 +30,43 @@ class Settings(BaseSettings):
     # Same as the backend's DataLake:Prefix.
     bronze_prefix: str = Field(default="bronze")
 
+    # R2 mode: the Iceberg REST catalog (R2 Data Catalog) that holds the silver tables.
+    catalog_uri: str | None = None
+    catalog_warehouse: str | None = None
+    catalog_token: SecretStr | None = None
+
+    # Key for the redaction placeholders' hashes. Keep it secret and never change it: a new key
+    # gives every value a new placeholder, so silver must then be rebuilt.
+    redaction_key: SecretStr | None = None
+
     @model_validator(mode="after")
     def _check_r2(self) -> "Settings":
         if self.mode is LakeMode.r2:
             missing = [
                 name
-                for name in ("r2_account_id", "r2_bucket", "r2_access_key_id", "r2_secret_access_key")
+                for name in (
+                    "r2_account_id",
+                    "r2_bucket",
+                    "r2_access_key_id",
+                    "r2_secret_access_key",
+                    "catalog_uri",
+                    "catalog_warehouse",
+                    "catalog_token",
+                    "redaction_key",
+                )
                 if not getattr(self, name)
             ]
             if missing:
                 raise ValueError(f"LAKE_MODE=r2 needs: {', '.join('LAKE_' + m.upper() for m in missing)}")
         self.bronze_prefix = self.bronze_prefix.strip().strip("/") or "bronze"
         return self
+
+    @property
+    def redaction_key_bytes(self) -> bytes:
+        if self.redaction_key:
+            return self.redaction_key.get_secret_value().encode()
+        # Local mode only (r2 mode requires a key): fixed, so local placeholders stay stable.
+        return b"local-development-only"
 
     @property
     def r2_endpoint(self) -> str:

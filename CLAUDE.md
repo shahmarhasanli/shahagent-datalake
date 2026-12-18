@@ -14,6 +14,8 @@ uv run ruff check .
 uv run ruff format .
 uv run lake --help
 uv run lake doctor            # parse all bronze, report counts per dataset
+uv run lake ingest            # bronze -> silver (Iceberg), redacted, incremental
+uv run lake rebuild-silver --table messages
 ```
 
 Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
@@ -25,6 +27,11 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   - `LAKE_MODE=r2` reads the bucket.
 - `lake/storage.py`: lists and reads bronze objects. Its key layout must match the backend's `DataLakeUploader`.
 - `lake/schemas.py`: one Pydantic model per bronze schema, named like `ai_trace.v1` → `AiTraceV1`.
+- `lake/catalog.py`: the Iceberg catalog. Local mode uses SQLite plus a folder; R2 mode uses the REST catalog.
+- `lake/silver/tables.py`: silver table definitions. One column list gives both the Iceberg and the Arrow schema.
+- `lake/silver/redact.py`: removes personal details. It holds `REDACTION_VERSION`.
+- `lake/silver/rows.py`: turns a bronze record into a silver row and redacts its free text.
+- `lake/silver/ingest.py`: incremental ingest and `rebuild`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 
@@ -37,6 +44,11 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   completions and names. Report counts, ids and reason codes only.
 - **Only consented workspaces reach gold** (backend doc §7). Cross-workspace reads happen only here,
   and nothing from the lake is served back to the API.
-- **Tests run in local mode on `tmp_path`** and never touch the network or a real bucket.
+- **Free text is redacted before it is written to silver.** Raw text exists only in bronze. A new free-text
+  field goes through `Redactor` in `rows.py`, with a test in `tests/test_silver.py` that plants personal
+  details and checks none survive.
+- **Change redaction behaviour → bump `REDACTION_VERSION`.**
+- **Tests run in local mode on a short temp folder** (the `settings` fixture) and never touch the network
+  or a real bucket.
 - **Credentials come only from the environment.** Never read or commit `.env`.
 - The R2 token used here is read/write and separate from the backend's write-only token.

@@ -46,3 +46,54 @@ def doctor_command(
 
     if not all(report.ok for report in reports):
         raise typer.Exit(code=1)
+
+
+def _print_ingest(report) -> None:
+    header = f"{'dataset':32} {'objects':>8} {'lines':>9} {'written':>9} {'retry':>6}"
+    typer.echo(header)
+    typer.echo("-" * len(header))
+    for item in report.datasets:
+        typer.echo(
+            f"{item.dataset:32} {item.objects:>8} {item.lines:>9} {item.rows_written:>9} {item.objects_to_retry:>6}"
+        )
+        for reason, count in sorted(item.skipped.items()):
+            typer.echo(f"    skipped {reason}: {count}")
+    if report.stale_objects:
+        typer.echo(
+            f"{report.stale_objects} objects were redacted by an older REDACTION_VERSION: "
+            "run `lake rebuild-silver --all`."
+        )
+
+
+@app.command("ingest")
+def ingest_command() -> None:
+    """Bronze -> silver for every object not ingested yet. Safe to re-run."""
+    from lake.catalog import open_catalog
+    from lake.silver.ingest import ingest
+    from lake.silver.redact import Redactor
+
+    settings = get_settings()
+    report = ingest(open_store(settings), open_catalog(settings), Redactor(settings.redaction_key_bytes))
+    _print_ingest(report)
+
+
+@app.command("rebuild-silver")
+def rebuild_silver_command(
+    table: list[str] = typer.Option([], "--table", help="Silver table to rebuild; repeat for several."),
+    all_tables: bool = typer.Option(False, "--all", help="Rebuild every silver table."),
+) -> None:
+    """Drop silver tables and ingest their bronze again, e.g. after REDACTION_VERSION changes."""
+    from lake.catalog import open_catalog
+    from lake.silver import tables
+    from lake.silver.ingest import rebuild
+    from lake.silver.redact import Redactor
+
+    names = list(tables.TABLES) if all_tables else table
+    unknown = [name for name in names if name not in tables.TABLES]
+    if not names or unknown:
+        typer.echo(f"Name tables with --table ({', '.join(tables.TABLES)}) or pass --all.", err=True)
+        raise typer.Exit(code=2)
+
+    settings = get_settings()
+    report = rebuild(open_store(settings), open_catalog(settings), Redactor(settings.redaction_key_bytes), names)
+    _print_ingest(report)
