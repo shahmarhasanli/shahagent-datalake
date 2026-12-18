@@ -232,3 +232,42 @@ def check_gpu_command(
     used = torch.cuda.max_memory_allocated(0) / 1024**3
     typer.echo(f"{settings.base_model} loaded in 4-bit: {used:.2f} GB of {gpu['memory_gb']} GB used")
     del model
+
+
+@app.command("eval")
+def eval_command(
+    run: Path = typer.Option(..., help="A run folder from `lake-train sft` (runs/<run id>)."),
+    gold: str = typer.Option(..., help="The held-out gold version, e.g. gold/eval_holdout/v1, or a local folder."),
+    limit: int = typer.Option(0, help="Evaluate only the first N examples (0: all)."),
+    max_new_tokens: int = typer.Option(512, help="Longest answer to generate."),
+    samples: bool = typer.Option(False, help="Also write every answer to samples.jsonl in the run folder."),
+) -> None:
+    """Compare the base model with base + adapter on held-out conversations. Writes eval.json and eval.md."""
+    import json
+
+    from train.evaluate import evaluate, load_generators, report, write_outputs
+
+    record = json.loads((run / "run.json").read_text(encoding="utf-8"))
+    if record.get("status") != "succeeded":
+        typer.echo(f"run {run.name} did not succeed; nothing to evaluate", err=True)
+        raise typer.Exit(code=2)
+    try:
+        version = load_gold(gold)
+    except GoldError as error:
+        typer.echo(f"gold: {error}", err=True)
+        raise typer.Exit(code=2) from error
+    if record["gold"]["manifest_sha256"] == version.manifest_sha256:
+        typer.echo("the evaluation gold is the training gold; use eval_holdout", err=True)
+        raise typer.Exit(code=2)
+
+    records = [row for split in ("eval", "train") for row in version.splits.get(split) or []]
+    records = records[:limit] if limit else records
+    _gpu()
+    generators = load_generators(run, record, max_new_tokens, _hub_kernels())
+    typer.echo(f"evaluating {len(records)} examples with base and adapter")
+    scores = evaluate(records, generators, run / "samples.jsonl" if samples else None)
+    evaluation = report(
+        record, version, scores, {"max_new_tokens": max_new_tokens, "limit": limit, "decoding": "greedy"}
+    )
+    _, md_path = write_outputs(run, evaluation)
+    typer.echo(md_path.read_text(encoding="utf-8"))

@@ -255,8 +255,32 @@ uv run lake-train sft --config local-3060.yaml --gold gold/sft_chat/v1
   - `run.json` is written for failed runs too, with an error code.
 - **Adapters are derived from customer data.** Keep them in `runs/` or a private bucket. Never push
   them to the Hugging Face Hub or any public registry.
-- **GPU test:** `uv run --group train pytest -m gpu` runs two training steps on fixture data and
-  downloads the base model.
+- **GPU tests:** `uv run --group train pytest -m gpu` runs two training steps and an evaluation on
+  fixture data, and downloads the base model.
+
+### Evaluation: base model vs adapter
+
+```powershell
+uv run lake-train eval --run runs/<run id> --gold gold/eval_holdout/v1
+```
+
+- **What it compares:** the base model and base + adapter answer every held-out conversation with
+  greedy decoding. It uses one 4-bit load; the base answers with the adapter switched off.
+- **Gold:** it refuses the gold the adapter was trained on. Use `eval_holdout`, which holds only
+  conversations no training set contains.
+- **Output:** `eval.json` and `eval.md` in the run folder, with aggregates and the change from base to
+  adapter:
+
+  | Metric | What it tells you |
+  |---|---|
+  | chrF (0-100) | How close the answer is to the reply staff actually sent |
+  | Language match | The answer is in the language of the user's last message |
+  | Valid tool calls | Of the `<tool_call>` blocks written, how many name a known tool with object arguments |
+  | No invented personal details | No phone, email, card or IBAN the prompt didn't contain. Gold has placeholders, so a real-looking one is made up or memorised. **Must be 100%.** |
+  | Median answer length | Whether the adapter made answers shorter or longer |
+- **Answers:** `--samples` also writes every answer to `samples.jsonl` in the run folder, to read
+  locally. They are customer-derived text, so never share or commit them.
+- **Smaller runs:** `--limit N` evaluates the first N examples only.
 
 ## Gold datasets
 

@@ -48,7 +48,9 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   - `gold.py`: loads a gold version and checks its checksums.
   - `formatting.py`: chat template, answer-only loss.
   - `lineage.py`: `run.json`.
-  - `sft.py`: the trainer. Torch, transformers, peft and trl are imported inside functions only, so tests
+  - `metrics.py`, `evaluate.py`: base vs adapter on held-out gold (`lake-train eval`). Metrics are pure functions
+    with tests; reports hold aggregates only.
+  - `sft.py`: the trainer and the CLI. Torch, transformers, peft and trl are imported inside functions only, so tests
     run without them. GPU tests are marked `gpu` and skipped by default.
 - `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
