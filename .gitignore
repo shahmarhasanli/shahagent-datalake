@@ -19,3 +19,6 @@ __pycache__/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Training runs: adapters and reports derived from customer data. Never commit or push to a public hub.
+/runs/

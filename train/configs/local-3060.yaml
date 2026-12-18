@@ -1,0 +1,23 @@
+# Local smoke run on an RTX 3060 Laptop GPU (6 GB). 4-bit base, short sequences, batch 1 with gradient
+# accumulation. If Qwen3-4B runs out of memory, the run retries once with the fallback model.
+base_model: Qwen/Qwen3-4B
+revision: main
+fallback_model: Qwen/Qwen3-1.7B
+load_in_4bit: true
+chat_template_kwargs:
+  enable_thinking: false   # train direct answers, without a <think> block
+max_seq_length: 1024
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: all-linear
+per_device_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+learning_rate: 2.0e-4
+epochs: 2
+warmup_ratio: 0.03
+lr_scheduler: cosine
+logging_steps: 5
+seed: 42

@@ -1,0 +1,21 @@
+# A 24 GB GPU on RunPod (RTX 4090, L4, A5000, ...). Same recipe as local, larger model and context.
+base_model: Qwen/Qwen3-8B
+revision: main
+load_in_4bit: true
+chat_template_kwargs:
+  enable_thinking: false
+max_seq_length: 4096
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: all-linear
+per_device_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+learning_rate: 2.0e-4
+epochs: 2
+warmup_ratio: 0.03
+lr_scheduler: cosine
+logging_steps: 5
+seed: 42

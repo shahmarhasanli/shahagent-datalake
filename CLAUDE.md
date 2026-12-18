@@ -43,6 +43,13 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/gold/build.py`: versioned output and `manifest.json`. Settings are in `config/gold.yaml`.
 - `lake/analysis.py`: aggregate DataFrames for `notebooks/lake_analysis.ipynb`. The notebook stays thin; logic
   goes here with a test.
+- `train/`: the `lake-train` command (QLoRA), installed with `uv sync --group train`.
+  - `config.py` + `configs/*.yaml`: run settings.
+  - `gold.py`: loads a gold version and checks its checksums.
+  - `formatting.py`: chat template, answer-only loss.
+  - `lineage.py`: `run.json`.
+  - `sft.py`: the trainer. Torch, transformers, peft and trl are imported inside functions only, so tests
+    run without them. GPU tests are marked `gpu` and skipped by default.
 - `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
@@ -68,6 +75,9 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - **Change redaction behaviour → bump `REDACTION_VERSION`.**
 - **Analysis returns aggregates only**, with hashed workspace ids. Content-derived figures use eligible
   workspaces only. Commit notebooks with no outputs (`tests/test_analysis.py` checks).
+- **Adapters and run folders are derived from customer data.** Keep them in `runs/` (gitignored) or a private
+  bucket; never push them to the Hugging Face Hub or another public registry. `run.json` holds numbers and names
+  only, never examples.
 - **Gold versions are immutable.** Never write into an existing `v<N>`. Never change `holdout_percent`
   casually: it decides which conversations are held out.
 - **Tests run in local mode on a short temp folder** (the `settings` fixture) and never touch the network

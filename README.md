@@ -217,6 +217,47 @@ uv run --group analysis jupyter lab notebooks/lake_analysis.ipynb
   Figures derived from content (labels, languages, lengths) always use eligible workspaces only.
 - **Clear all outputs before committing.** A test fails on a notebook with saved outputs.
 
+## Fine-tuning (QLoRA)
+
+`lake-train` fine-tunes an open-weight model on a gold version with QLoRA:
+- a 4-bit NF4 base model
+- a LoRA adapter on all linear layers
+- Hugging Face TRL's `SFTTrainer`
+
+It needs a CUDA GPU and the `train` dependency group (CUDA PyTorch, a download of a few GB). The
+pipeline image and the normal test run don't install it.
+
+```powershell
+uv sync --group train
+uv run lake-train check-gpu --config local-3060.yaml
+uv run lake-train sft --config local-3060.yaml --gold gold/sft_chat/v1
+```
+
+- **Configs** (`train/configs/`):
+  - `local-3060.yaml`: Qwen3-4B for a 6 GB laptop GPU, retrying with Qwen3-1.7B if it runs out of
+    memory
+  - `runpod-24gb.yaml`: Qwen3-8B with longer context
+  - A misspelt key is an error.
+- **Gold source:** `--gold` is a prefix in the gold store (`LAKE_GOLD_BUCKET` in R2 mode, else the
+  lake) or a local folder. Every file is checked against the manifest's sha256 before training.
+- **What it trains on:** the final assistant answer only, the part gold labels as good. The prompt
+  (system, history, tools) is context. Each example is rendered with the base model's own chat
+  template.
+  - Examples longer than `max_seq_length` are dropped, never cut.
+  - The `lake readiness` p95 length helps set it.
+- **Output:** `runs/<run id>/`, which is gitignored.
+  - `adapter/`: the LoRA weights and the tokenizer.
+  - `run.json`: the lineage:
+    - the gold dataset, version, manifest sha256 and pipeline commit
+    - the base model and the commit it resolved to
+    - the full config and the example counts (kept and dropped)
+    - library versions, the GPU and the loss curve
+  - `run.json` is written for failed runs too, with an error code.
+- **Adapters are derived from customer data.** Keep them in `runs/` or a private bucket. Never push
+  them to the Hugging Face Hub or any public registry.
+- **GPU test:** `uv run --group train pytest -m gpu` runs two training steps on fixture data and
+  downloads the base model.
+
 ## Gold datasets
 
 Each build writes `<LAKE_GOLD_PREFIX>/<dataset>/v<N>/` with `train.jsonl`, `eval.jsonl` and
