@@ -68,6 +68,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
   version, never an edit to an existing one.
 - **Never print, log or put record content in an error.** That covers message text, prompts,
   completions and names. Report counts, ids and reason codes only.
+- **Bronze holds content only from workspaces that opted in** (the backend's consent gate, backend doc §5).
+  The pipeline still applies consent itself, because a workspace can opt out later.
 - **Only consented workspaces reach gold** (backend doc §7). Gold builders take the workspace list only from
   `governance.resolve(...).eligible_tenants`; never re-implement the rule. Cross-workspace reads happen only
   here, and nothing from the lake is served back to the API.

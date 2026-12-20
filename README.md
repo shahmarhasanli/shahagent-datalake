@@ -62,32 +62,38 @@ Container Apps job running `ingest` nightly) is a later step.
   - Changing it changes every placeholder, so rebuild silver (`lake rebuild-silver --all`) if you
     ever have to.
 
-## Dev rollout
+## Production rollout (pilot)
 
-This turns the lake on in the dev environment, so the pipeline has real data. The steps involve
+This turns the lake on in production, so the pipeline gets real data. There is no separate dev
+environment: App Service `dev-sh-backend` **is production**, despite its name. The steps involve
 accounts and secrets, so a person does them; none of them is in code.
 
+The backend uploads conversation data **only for workspaces that opted in**, from the moment they did.
+Consent changes and contact deletions, which hold ids and flags only, are uploaded for every workspace.
+For a pilot, opt in your own workspace first.
+
 1. **Buckets:**
-   - Create `shahagent-lake-dev`, never the attachments bucket, and enable R2 Data Catalog on it.
-   - Optionally create `shahagent-lake-dev-gold` for gold.
+   - Create `shahagent-lake-prd`, never the attachments bucket, and enable R2 Data Catalog on it.
+   - Optionally create `shahagent-lake-prd-gold` for gold.
+   - Add an 18-month lifecycle rule on `bronze/` once retention is confirmed.
 2. **Tokens** (R2 → Manage API tokens):
 
    | For | Access | Buckets |
    |---|---|---|
-   | Backend | Object write only | `shahagent-lake-dev` |
-   | Pipeline | Object read & write, plus a catalog token | `shahagent-lake-dev` (+ the gold bucket) |
+   | Backend | Object write only | `shahagent-lake-prd` |
+   | Pipeline | Object read & write, plus a catalog token | `shahagent-lake-prd` (+ the gold bucket) |
    | Training machines | Object read only | the gold bucket only |
 3. **Backend settings** on App Service `dev-sh-backend` (Configuration → Application settings, never
-   `appsettings.*.json`):
+   `appsettings.*.json`). This changes production:
    - `DataLake__Enabled=true`
    - `DataLake__AccountId`
-   - `DataLake__BucketName=shahagent-lake-dev`
+   - `DataLake__BucketName=shahagent-lake-prd`
    - `DataLake__AccessKeyId` and `DataLake__SecretAccessKey` (the backend token)
 
    Then restart the app. Startup fails if a value is missing.
-4. **Consent:** in each dev workspace that may share, an admin turns on **Behavior → General → Help
-   improve the AI model**.
-5. **Use the AI for real work:**
+4. **Consent:** in your own workspace, an admin turns on **Behavior → General → Help improve the AI
+   model**. Customer workspaces stay out until they opt in themselves.
+5. **Use the AI for real work** in that workspace:
    - AI replies
    - drafts sent with and without edits
    - thumbs up and down
@@ -101,10 +107,11 @@ accounts and secrets, so a person does them; none of them is in code.
    uv run lake governance status
    ```
 
-   - **The Jobs worker isn't deployed for dev:** there are no consent snapshots, so also set
+   - Every `ai_traces` and `feedback` object must be under an opted-in workspace's `tenant_id=`.
+   - **The Jobs worker isn't deployed:** there are no consent snapshots or entity exports, so also set
      `LAKE_CURRENT_TERMS_VERSION=2026-12`. Consent then comes from the consent-change lines the API
      writes when an admin switches the setting.
-   - **Deploying Jobs for dev** adds the snapshots and the nightly entity exports, and makes the
+   - **Deploying the Jobs worker** adds the snapshots and the nightly entity exports, and makes the
      fallback unnecessary.
 
 ## Deletion runbook
@@ -214,8 +221,9 @@ uv run --group analysis jupyter lab notebooks/lake_analysis.ipynb
 ```
 
 - **Aggregates only:** workspaces appear as hashed ids.
-- **Who is included:** operational figures can include every workspace (`ELIGIBLE_ONLY = False`).
-  Figures derived from content (labels, languages, lengths) always use eligible workspaces only.
+- **Who is included:** bronze holds content from opted-in workspaces only, so `ELIGIBLE_ONLY = False`
+  adds only workspaces that opted in on older terms. Figures derived from content (labels, languages,
+  lengths) always use eligible workspaces only.
 - **Clear all outputs before committing.** A test fails on a notebook with saved outputs.
 
 ## Fine-tuning (QLoRA)
