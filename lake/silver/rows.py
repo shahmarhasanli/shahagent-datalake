@@ -75,7 +75,12 @@ class RowBuilder:
     def _trace(self, record: AiTraceV1) -> dict[str, Any]:
         scope = _scope(record, record.conversation_id, record.task_id, record.run_id)
         # Chat authors are people; their names are replaced wherever they appear in this trace.
-        names = tuple({m.name for m in record.messages if m.name and m.role in ("user", "assistant")})
+        # So are names found in one message: "I'm Laura Bennett" also hides "Laura" in the reply.
+        names = {m.name for m in record.messages if m.name and m.role in ("user", "assistant")}
+        completion = record.completion.content if record.completion else None
+        for text in (*(m.content for m in record.messages), completion):
+            names |= self._redactor.names_in(text)
+        names = tuple(sorted(names))
 
         messages = []
         for message in record.messages:
@@ -106,7 +111,7 @@ class RowBuilder:
             if record.tools
             else None,
             "settings_json": _json(record.settings.model_dump(exclude_none=True)) if record.settings else None,
-            "completion": self._redact(record.completion.content, scope, names) if record.completion else None,
+            "completion": self._redact(completion, scope, names),
             "input_tokens": usage.input_tokens if usage else None,
             "output_tokens": usage.output_tokens if usage else None,
             "total_tokens": usage.total_tokens if usage else None,

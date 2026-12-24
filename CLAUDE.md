@@ -34,6 +34,8 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/catalog.py`: the Iceberg catalog. Local mode uses SQLite plus a folder; R2 mode uses the REST catalog.
 - `lake/silver/tables.py`: silver table definitions. One column list gives both the Iceberg and the Arrow schema.
 - `lake/silver/redact.py`: removes personal details. It holds `REDACTION_VERSION`.
+- `lake/silver/names.py`: rules and first-name lists that find names the model misses. `tests/test_names.py` measures it on
+  `tests/name_samples.py`; never add a CHECK name to the lists.
 - `lake/silver/rows.py`: turns a bronze record into a silver row and redacts its free text.
 - `lake/silver/ingest.py`: incremental ingest and `rebuild`.
 - `lake/governance.py`: consent resolution (`resolve` → `eligible_tenants`), contact deletions and workspace purges.

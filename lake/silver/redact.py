@@ -2,7 +2,7 @@
 
 Patterns find phones, emails, IBANs (checksum), cards (Luhn), AZ FIN codes, AZ passports, URLs with a
 query string and IP addresses. The multilingual spaCy model ``xx_ent_wiki_sm`` (through Presidio)
-finds person names in EN, AZ, TR and RU text.
+and the rules in ``names.py`` find person names in EN, AZ, TR and RU text.
 
 Each detail becomes a placeholder such as ``<PHONE_3f9a01c2>``. The suffix is a keyed hash of the
 value and the conversation, so:
@@ -24,7 +24,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 
-from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, RecognizerRegistry, RecognizerResult
+from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, RecognizerRegistry
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from presidio_analyzer.predefined_recognizers import (
     CreditCardRecognizer,
@@ -34,7 +34,9 @@ from presidio_analyzer.predefined_recognizers import (
     SpacyRecognizer,
 )
 
-REDACTION_VERSION = 1
+from lake.silver.names import AMBIGUOUS, find_names, fold, is_not_name, trim
+
+REDACTION_VERSION = 2
 
 LANGUAGE = "xx"  # spaCy's code for its multilingual model
 NER_MODEL = "xx_ent_wiki_sm"
@@ -56,32 +58,6 @@ PLACEHOLDER = re.compile(r"<(?:" + "|".join(sorted(set(KINDS.values()))) + r")_[
 
 # Regions whose local phone formats we expect besides international "+..." numbers.
 PHONE_REGIONS = ("AZ", "TR", "RU", "GE", "UA", "KZ", "AE", "GB", "DE", "US")
-
-# Words the name model tags as part of a name but aren't: greetings, honorifics, "my name is".
-# Lower case. Trimmed from either end of a PERSON span.
-NOT_NAME_WORDS = frozenset(
-    {
-        # az
-        "salam", "sağ", "sağol", "hörmətli", "əziz", "adım", "mənim", "mən", "xanım", "bəy", "müəllim",
-        "həkim", "doktor", "təşəkkür", "xahiş", "sabahınız", "axşamınız", "xeyir",
-        # tr
-        "merhaba", "selam", "sayın", "değerli", "benim", "ben", "hanım", "bey", "hocam", "teşekkürler",
-        "günaydın", "iyi",
-        # ru
-        "здравствуйте", "привет", "уважаемый", "уважаемая", "меня", "зовут",
-        # en
-        "hi", "hello", "hey", "dear", "thanks", "mr", "mrs", "ms", "dr", "my", "name", "is", "i", "am",
-        # ordinary words the model tags before numbers and links
-        "card", "kart", "iban", "email", "e-mail", "phone", "telefon", "telefonum", "nömrə", "nömrəm", "link",
-        "customer", "müştəri", "client",
-        # places the model tags as people
-        "bakı", "baku", "gəncə", "sumqayıt", "şəki", "lənkəran", "quba", "mingəçevir", "naxçıvan", "şirvan",
-        "azərbaycan", "azerbaijan", "istanbul", "i̇stanbul", "ankara", "izmir", "i̇zmir", "türkiyə", "türkiye",
-        "moskva", "tbilisi", "dubai", "london",
-        # capitalised at the start of a sentence
-        "sabah", "bu", "bugün", "yarın", "today", "tomorrow",
-    }
-)  # fmt: skip
 
 SCORE_THRESHOLD = 0.4
 
@@ -156,17 +132,29 @@ class Redactor:
         self._key = key
         self._analyzer = _build_analyzer()
         self._cached = lru_cache(maxsize=20_000)(self._redact)
+        self._cached_names = lru_cache(maxsize=20_000)(self._names_in)
 
     def redact(self, text: str | None, scope: str, known_names: Iterable[str] = ()) -> str | None:
         """``text`` with every personal detail replaced. ``scope`` is the conversation (or run) id.
 
         ``known_names`` are names the caller already knows belong to a person (for example a chat
-        message's author); they are replaced wherever they appear, even when the model misses them.
+        message's author); they are replaced wherever they appear, even when the model misses them. So is each
+        capitalised word of them: "Laura" when the author is "Laura Bennett".
         """
         if not text or not text.strip():
             return text
         names = tuple(sorted({name.strip() for name in known_names if name and len(name.strip()) >= 2}))
         return self._cached(text, scope, names)
+
+    def names_in(self, text: str | None) -> frozenset[str]:
+        """The person names in ``text``, to pass as ``known_names`` for the other messages of the conversation."""
+        if not text or not text.strip():
+            return frozenset()
+        return self._cached_names(text)
+
+    def _names_in(self, text: str) -> frozenset[str]:
+        spans = _non_overlapping(self._find(text, ()))
+        return frozenset(text[span.start : span.end] for span in spans if span.kind == "PERSON")
 
     def placeholder(self, kind: str, value: str, scope: str) -> str:
         normalized = _normalize(kind, value)
@@ -185,24 +173,25 @@ class Redactor:
 
     def _find(self, text: str, known_names: tuple[str, ...]) -> list[_Span]:
         spans: list[_Span] = []
-        results: list[RecognizerResult] = self._analyzer.analyze(
-            text=text, language=LANGUAGE, score_threshold=SCORE_THRESHOLD
-        )
-        for result in results:
+        tagged: list[tuple[int, int]] = []  # by the name model
+        for result in self._analyzer.analyze(text=text, language=LANGUAGE, score_threshold=SCORE_THRESHOLD):
             kind = KINDS.get(result.entity_type)
-            if kind is None:
-                continue
-            start, end = result.start, result.end
             if kind == "PERSON":
-                trimmed = _trim_name(text, start, end)
-                if trimmed is None:
-                    continue
-                start, end = trimmed
-            spans.append(_Span(start, end, kind, result.score))
+                tagged.append((result.start, result.end))
+            elif kind is not None:
+                spans.append(_Span(result.start, result.end, kind, result.score))
+        names = find_names(text) + [name for start, end in tagged if (name := trim(text, start, end))]
+        spans += [_Span(start, end, "PERSON", 0.85) for start, end in _merged(names)]
 
         for name in known_names:
-            for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, flags=re.IGNORECASE):
+            # "Mark" is a person, "mark the order as paid" is not.
+            flags = 0 if fold(name) in AMBIGUOUS else re.IGNORECASE
+            for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, flags=flags):
                 spans.append(_Span(match.start(), match.end(), "PERSON", 1.0))
+            for word in name.split():
+                if len(word) >= 3 and word[0].isupper() and not is_not_name(fold(word)) and fold(word) not in AMBIGUOUS:
+                    for match in re.finditer(rf"(?<!\w){re.escape(word)}(?!\w)", text):
+                        spans.append(_Span(match.start(), match.end(), "PERSON", 0.8))
         return spans
 
 
@@ -218,27 +207,15 @@ def _normalize(kind: str, value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
-_WORD = re.compile(r"\w+", re.UNICODE)
-
-
-def _trim_name(text: str, start: int, end: int) -> tuple[int, int] | None:
-    """The span without greeting/honorific words at either end; None when nothing name-like is left."""
-    words = [(m.start() + start, m.end() + start, m.group()) for m in _WORD.finditer(text[start:end])]
-    while words and words[0][2].casefold() in NOT_NAME_WORDS:
-        words.pop(0)
-    # A name ends at the first lower-case word ("Sabah gəlin" is not a name).
-    for index, word in enumerate(words):
-        if not word[2][:1].isupper():
-            words = words[:index]
-            break
-    while words and words[-1][2].casefold() in NOT_NAME_WORDS:
-        words.pop()
-    if not words:
-        return None
-    # A real name starts with a capital letter; the model also tags capitalised ordinary words.
-    if not words[0][2][:1].isupper() or len(words[0][2]) < 2:
-        return None
-    return words[0][0], words[-1][1]
+def _merged(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Overlapping names as one, so a longer find is never cut to the shorter one."""
+    result: list[tuple[int, int]] = []
+    for start, end in sorted(ranges):
+        if result and start < result[-1][1]:
+            result[-1] = (result[-1][0], max(end, result[-1][1]))
+        else:
+            result.append((start, end))
+    return result
 
 
 def _overlaps(span: _Span, ranges: list[tuple[int, int]]) -> bool:

@@ -47,7 +47,7 @@ Container Apps job running `ingest` nightly) is a later step.
 - **A workspace turns sharing off, or hasn't agreed to new terms:** `lake governance status` shows
   why. It is left out of the next gold version, and earlier versions are not rewritten.
 - **A redaction miss is found:**
-  1. Fix `lake/silver/redact.py` and add a test case with the missed pattern.
+  1. Fix `lake/silver/redact.py`, or `lake/silver/names.py` for a name, and add a made-up test case like the missed one.
   2. Bump `REDACTION_VERSION`.
   3. Run `uv run lake rebuild-silver --all`.
   4. Build new gold versions, and delete any old version that held the leak.

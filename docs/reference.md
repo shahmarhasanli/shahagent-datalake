@@ -102,22 +102,28 @@ Every row carries `redaction_version`, `bronze_key` and `ingested_at`.
   - AZ FIN codes and ID/passport numbers
   - URLs with a query string
   - IP addresses
-- **Names:**
+- **Names**, in three ways:
   - The multilingual spaCy model `xx_ent_wiki_sm` finds person names.
-  - A surname-ending pattern (-ova, -yev, -zadə, -oğlu…) adds Azerbaijani names the model misses.
-  - The names of chat authors are replaced wherever they appear in the trace.
+  - Rules in `lake/silver/names.py` find what the model misses: words after "my name is" or "Hörmətli", sign-offs, about 700
+    common first names, typical surname endings, and names in lower case or in capitals.
+  - A name found in one message of a trace, and the name of a chat author, is replaced in the whole trace, also when only
+    the first name or the surname is used.
 - **Placeholders:** the suffix is a keyed hash. One value keeps one placeholder within a
   conversation, and gets a different one in another conversation.
 
-**Known limits: the small multilingual model makes mistakes both ways.**
+**Known limits.** `tests/test_names.py` measures them on 1,200 made-up examples in four languages, half with common names and half
+with rare ones that aren't in the lists:
 
-- **It misses names.** In a test with 200 made-up sentences (10 names in 5 sentences per language), 26 names stayed
-  in the text, whole or in part: Turkish 12 of 50, Azerbaijani 8, English 6, Russian 0. Names of chat authors that
-  come with the record are always replaced.
-- **It hides words that aren't names**, such as organisation names and capitalised words, so some text is lost.
+| | Before (version 1) | Now (version 2) |
+|---|---|---|
+| Common names missed | 185 of 600 | 0 of 600 |
+| Rare names missed | 186 of 600 | 32 of 600 |
 
-So check a dataset before you share it or train on it. A stronger AZ name model can
-replace it later. Bump `REDACTION_VERSION` and rebuild silver when you do.
+- **What is still missed:** mostly rare names typed in lower case, such as "salam men zulfuqar cebiyev".
+- **What is hidden by mistake:** some brands and places, such as "Microsoft Teams". Text is lost, but nothing leaks through this.
+- **What the test can't show:** real messages are messier than made-up ones, so expect more misses there.
+
+So check a dataset before you share it or train on it. When you change the rules, raise `REDACTION_VERSION` and rebuild silver.
 
 ## Consent and deletion rules
 

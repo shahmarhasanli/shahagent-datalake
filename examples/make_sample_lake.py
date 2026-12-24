@@ -16,7 +16,7 @@ from tests.lake_builder import DAY, Lake
 
 QUESTIONS = [
     (
-        "Hello, my name is Laura Bennett. Is {n}:15 tomorrow free? My number is +44 20 7946 0{n:03d}.",
+        "Hi, I'm Laura Bennett. Can I come tomorrow at {n}:15? My number is +44 20 7946 0{n:03d}.",
         "Yes, {n}:15 is free.",
     ),
     ("Salam, {n} nömrəli sifarişim haradadır? E-poçtum: aysel{n}@example.com", "Sifarişiniz {n} yoldadır."),

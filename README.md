@@ -14,8 +14,8 @@ flowchart LR
 ```
 
 > [!WARNING]
-> **Names can slip through.** In a small test with made-up sentences, about 1 in 8 names was not removed (26 of 200, in English,
-> Azerbaijani, Turkish and Russian). Check a dataset yourself before you share it or train on it.
+> **A few names can slip through.** In our test with made-up sentences in English, Azerbaijani, Turkish and Russian, common names
+> were always removed, but about 1 in 20 rare names was not. Check a dataset yourself before you share it or train on it.
 > See [Personal details](docs/reference.md#personal-details).
 
 ## Try it
