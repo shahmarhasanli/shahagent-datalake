@@ -55,8 +55,11 @@ Before finishing: `uv run ruff check .` and `uv run pytest` both pass.
 - `lake/readiness.py`: dry gold builds checked against `config/readiness.yaml`.
 - `lake/doctor.py`, `lake/cli.py`: the `lake` command.
 - `train/Dockerfile`: the GPU training image for RunPod (`LAKE_MODE=r2`, `LAKE_GOLD_ONLY=true`, volume at
-  `/workspace`). The README's "On RunPod" section is the runbook.
+  `/workspace`). The "On RunPod" section of `docs/training.md` is the runbook.
 - `Dockerfile`: the CLI image (entrypoint `lake`, spaCy model baked in). `GIT_COMMIT` build arg → `LAKE_GIT_COMMIT`.
+- `docs/`: the details behind the README (reference, operations, training). This repo is public: never name our servers,
+  buckets or customers. The production checklist is in `../ShahAgent-BE/docs/ai-data-lake-rollout.md`.
+- `examples/make_sample_lake.py`: made-up bronze for the README's "Try it". It uses the two test helpers below.
 - `tests/bronze_factory.py`: writes bronze exactly as the backend does. Tests build their lake with it.
 - `tests/lake_builder.py`: the `lake` fixture (in `conftest.py`). It adds workspaces, AI replies and labels,
   then ingests. Use it for tests above silver.
