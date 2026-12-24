@@ -123,3 +123,7 @@ uv run ruff check .
 ```
 
 Built with PyArrow, Apache Iceberg, DuckDB, Presidio, spaCy and Hugging Face TRL.
+
+## Licence
+
+[MIT](LICENSE)
